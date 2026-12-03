@@ -41,8 +41,8 @@ func newAuthTokenCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), token)
-			return nil
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), token)
+			return err
 		},
 	}
 	cmd.Flags().StringVar(&slotFlag, "slot", "", "Slot to mint a token for (sv|a|b|c|d, or canonical sv-validator-1 .. d-validator-1)")

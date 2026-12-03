@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -282,4 +283,20 @@ func executeRootError(t *testing.T, args ...string) error {
 	root.SetErr(io.Discard)
 	root.SetArgs(args)
 	return root.Execute()
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }
+
+func TestAuthTokenFailsWhenWritingTheTokenFails(t *testing.T) {
+	_, factory := newFakeRunnerFactory()
+	root := newRootCommand(factory)
+	root.SetOut(failingWriter{})
+	root.SetErr(io.Discard)
+	root.SetArgs([]string{"auth", "token", "--slot", "sv"})
+	err := root.Execute()
+	if err == nil || !strings.Contains(err.Error(), "disk full") {
+		t.Fatalf("got %v, want the write error", err)
+	}
 }

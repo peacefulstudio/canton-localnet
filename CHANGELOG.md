@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.4-1] - 2026-12-02
+
+### Changed
+
+- The vendored Splice moves from 0.10.3 to 0.10.4. The Canton inside moves from 3.7.4 to 3.7.5, a patch release, and the `splice-app` image moves to base image 1.0.20 (from 1.0.19). The Daml SDK (3.5.2) and the Splice DARs do not change, and neither does the default protocol version (37), which no setting in upstream's `cluster/compose/localnet` tree moves. Upstream's `cluster/compose/localnet` tree is byte-identical between the two tags, so upstream brings no compose, env or conf change: only the image tag (`SPLICE_VERSION`) moves.
+  - The Scan app moves its update history to tables partitioned by record time. On its first start, a database migration renames the existing update history tables to `*_legacy` without copying data and creates the new tables, Scan reads from both, and a Scan that has run this migration cannot go back to an earlier Splice version on the same volumes. A fresh LocalNet is unaffected.
+  - Scan's internal `/v0/transfer-command-counter/{party}` and `/v0/transfer-command/status` endpoints and its deprecated `/v0/amulet-config-for-round` endpoint are removed, as are the validator's `/v0/scan-proxy/transfer-command-counter/{party}` and `/v0/scan-proxy/transfer-command/status`. A client that reads the open mining rounds uses the `transferConfigUsd` and `amuletPrice` fields of `/v0/open-and-issuing-mining-rounds` instead. Nothing in this repository calls any of them.
+  - ACS snapshots are always stored in per-snapshot tables: the Scan setting `per-acs-snapshot-tables-enabled` is deprecated, `true` has no effect and `false` is rejected at startup. No conf in this repository sets it.
+
+### Fixed
+
+- `canton-localnet auth token` exits non-zero when writing the token to stdout fails, instead of exiting 0 with an empty or partial token.
+- The `--config` help text says discovery of `canton-localnet.yaml` starts at `--repo-root` when it is given, as it has since 0.10.1-1, and at the working directory otherwise. No behaviour change.
+- `UserRightsLease.DisposeAsync` throws `JsonLedgerApiException` when the revoke fails before the participant's response is read (a dropped connection, a response cut short, or an `HttpClient.Timeout`), with status `0` and the transport exception as its `InnerException`. It used to let the `HttpRequestException`, `IOException` or `TaskCanceledException` escape, so the documented `catch (JsonLedgerApiException) { await lease.DisposeAsync(); }` retry never ran, the right stayed granted on a shared user, and the transport error replaced the test body's own exception. The retry now re-issues the revoke and, if the first one had committed, confirms with the participant that the right is gone. The first attempt is still a single request. `RevokeRightsAsync` is unchanged.
+
 ## [0.10.3-1] - 2026-11-25
 
 ### Added
@@ -2089,7 +2104,8 @@ final was drafted but never pushed to nuget.org.
   SHA-pinned third-party action `dependabot/fetch-metadata`, added
   `set -euo pipefail` and fork-PR-token guards on write-API steps.
 
-[Unreleased]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.3-1...HEAD
+[Unreleased]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.4-1...HEAD
+[0.10.4-1]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.3-1...v0.10.4-1
 [0.10.3-1]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.2-1...v0.10.3-1
 [0.10.2-1]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.1-2...v0.10.2-1
 [0.10.1-2]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.1-1...v0.10.1-2

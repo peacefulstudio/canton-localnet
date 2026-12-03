@@ -249,7 +249,7 @@ services:
       - multi-sync
 
   swagger-ui:
-    image: swaggerapi/swagger-ui:v5.35.1@sha256:cd314c0a167841dc1c9869ff2df6f949e2e7fa63f8b77f610b7e75878ac2da4e
+    image: swaggerapi/swagger-ui:v5.36.0@sha256:a6c9dae9b7bf7aa691ad8cf76574d0a9c3c8ce6e0d3946d6bb55acc36f24c4e5
     container_name: swagger-ui
     environment:
       URLS: '[{"url": "http://canton.localhost:${A_VALIDATOR_1_UI_PORT}/docs/openapi", "name": "a-validator-1"},

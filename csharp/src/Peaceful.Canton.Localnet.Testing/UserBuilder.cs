@@ -715,8 +715,11 @@ public sealed class UserRightsLease : IAsyncDisposable
     /// </para>
     /// </summary>
     /// <exception cref="JsonLedgerApiException">
-    /// The participant rejected the revoke, or did not confirm every owned right
-    /// as revoked. The message names the user and how many of how many rights
+    /// The participant rejected the revoke, did not confirm every owned right
+    /// as revoked, or the revoke failed before its response was read (a dropped
+    /// connection or an <see cref="HttpClient.Timeout"/>; the transport exception
+    /// is the <see cref="Exception.InnerException"/> and
+    /// <see cref="JsonLedgerApiException.StatusCode"/> is <c>0</c>). The message names the user and how many of how many rights
     /// are unconfirmed, so it does not read as a failure of the test body it
     /// interrupted; <see cref="Rights"/>, <see cref="ActAs"/> and
     /// <see cref="ReadAs"/> carry which ones they are.
@@ -733,9 +736,7 @@ public sealed class UserRightsLease : IAsyncDisposable
         {
             var requested = _owned.Count;
             var token = await _builder.GetTokenAsync(CancellationToken.None).ConfigureAwait(false);
-            var outcome = await _builder
-                .PatchRevokeRightsAsync(token, UserId, _owned, CancellationToken.None)
-                .ConfigureAwait(false);
+            var outcome = await PatchRevokeOwnedRightsAsync(token).ConfigureAwait(false);
             if (outcome.Revoked.Count >= requested)
             {
                 Own(Array.Empty<JsonElement>());
@@ -762,6 +763,25 @@ public sealed class UserRightsLease : IAsyncDisposable
         {
             Interlocked.Exchange(ref _disposed, 0);
             throw;
+        }
+    }
+
+    private async Task<UserBuilder.RevokeOutcome> PatchRevokeOwnedRightsAsync(string token)
+    {
+        try
+        {
+            return await _builder
+                .PatchRevokeRightsAsync(token, UserId, _owned, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException)
+        {
+            throw new JsonLedgerApiException(
+                $"Revoking {_owned.Count} right(s) from user {UserId} failed before the participant's "
+                + $"response was read, so they are possibly still granted: {e.Message}",
+                default,
+                string.Empty,
+                e);
         }
     }
 
