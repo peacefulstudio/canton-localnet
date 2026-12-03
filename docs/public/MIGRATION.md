@@ -1,5 +1,22 @@
 # Migration guide
 
+## v0.10.3-1 → v0.10.4-1: Splice 0.10.4, one-way Scan migration, removed Scan endpoints
+
+Splice 0.10.4 keeps protocol version 37 and the Daml SDK (3.5.2), and the compose stack changes by its
+image tag only. Three changes can affect a setup that used to work.
+
+- **A Scan that has started on 0.10.4 cannot go back.** On its first start on existing volumes, Scan
+  renames its update history tables to `*_legacy` and creates tables partitioned by record time. The same
+  volumes then no longer start an earlier Splice version: to return to an earlier release, wipe them with
+  `canton-localnet down --volumes`. A fresh LocalNet is unaffected.
+- **Five internal Scan and validator endpoints are gone.** Scan drops `/v0/transfer-command-counter/{party}`,
+  `/v0/transfer-command/status` and the deprecated `/v0/amulet-config-for-round`; the validator drops
+  `/v0/scan-proxy/transfer-command-counter/{party}` and `/v0/scan-proxy/transfer-command/status`. A client
+  that reads the open mining rounds uses the `transferConfigUsd` and `amuletPrice` fields of
+  `/v0/open-and-issuing-mining-rounds` instead.
+- **The Scan setting `per-acs-snapshot-tables-enabled` is deprecated.** `true` has no effect and `false` is
+  rejected at startup. Remove it from any Scan conf you overlay.
+
 ## v0.10.2-1 → v0.10.3-1: Splice 0.10.3, bare Postgres host port, new diagnostics artifact names
 
 Splice 0.10.3 keeps protocol version 37 and the Daml SDK (3.5.2). Three changes can break a setup that

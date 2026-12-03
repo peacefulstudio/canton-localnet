@@ -995,6 +995,77 @@ public class UserBuilderTests
         Assert.Equal(2, patches);
     }
 
+    public static TheoryData<Exception> TransportFailures() => new()
+    {
+        new HttpRequestException("Connection reset by peer"),
+        new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 100 seconds elapsing."),
+        new IOException("The response ended prematurely."),
+    };
+
+    [Theory]
+    [MemberData(nameof(TransportFailures))]
+    public async Task GrantRightsLeaseAsync_documented_retry_recovers_a_transport_failure_on_the_first_revoke(Exception failure)
+    {
+        var methods = new List<HttpMethod>();
+        var patches = 0;
+        var handler = new RecordingHandler((req, _) =>
+        {
+            methods.Add(req.Method);
+            if (req.Method == HttpMethod.Get)
+            {
+                return Task.FromResult(JsonOk(RightsJson("rights")));
+            }
+            if (req.Method != HttpMethod.Patch)
+            {
+                return Task.FromResult(JsonOk(RightsJson("newlyGrantedRights", ("CanActAs", "alice::p"))));
+            }
+            patches++;
+            if (patches == 1)
+            {
+                throw failure;
+            }
+            return Task.FromResult(JsonOk(RightsJson("newlyRevokedRights")));
+        });
+        using var http = new HttpClient(handler) { BaseAddress = JsonApiBase };
+        var builder = new UserBuilder(http, StaticTokenProvider("tok"));
+
+        var lease = await builder.GrantRightsLeaseAsync("some-user", actAs: new[] { "alice::p" });
+
+        try { await lease.DisposeAsync(); }
+        catch (JsonLedgerApiException) { await lease.DisposeAsync(); }
+
+        Assert.Equal(2, patches);
+        Assert.Contains(HttpMethod.Get, methods);
+        Assert.Empty(lease.Rights);
+    }
+
+    [Fact]
+    public async Task GrantRightsLeaseAsync_dispose_keeps_the_transport_failure_as_the_inner_exception()
+    {
+        var failure = new HttpRequestException("Connection reset by peer");
+        var methods = new List<HttpMethod>();
+        var handler = new RecordingHandler((req, _) =>
+        {
+            methods.Add(req.Method);
+            if (req.Method == HttpMethod.Patch)
+            {
+                throw failure;
+            }
+            return Task.FromResult(JsonOk(RightsJson("newlyGrantedRights", ("CanActAs", "alice::p"))));
+        });
+        using var http = new HttpClient(handler) { BaseAddress = JsonApiBase };
+        var builder = new UserBuilder(http, StaticTokenProvider("tok"));
+
+        var lease = await builder.GrantRightsLeaseAsync("some-user", actAs: new[] { "alice::p" });
+
+        var thrown = await Assert.ThrowsAsync<JsonLedgerApiException>(async () => await lease.DisposeAsync());
+
+        Assert.Same(failure, thrown.InnerException);
+        Assert.Contains("some-user", thrown.Message);
+        Assert.Equal(new[] { "alice::p" }, lease.ActAs);
+        Assert.DoesNotContain(HttpMethod.Get, methods);
+    }
+
     [Fact]
     public async Task GrantRightsLeaseAsync_dispose_retry_still_throws_when_the_user_still_holds_the_right()
     {

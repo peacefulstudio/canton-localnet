@@ -274,10 +274,12 @@ Three properties worth knowing before you rely on it:
   A failed revoke narrows the lease to the rights the participant did not
   confirm and leaves it disposable again, which is what makes that second
   `DisposeAsync()` a retry rather than a no-op. It recovers a dropped
-  connection or a brief 503 and keeps your test body's exception. It does not
-  keep both when the rights genuinely will not come back: a second failure
-  throws out of the `finally` and masks the body exception exactly as
-  `await using` would.
+  connection, an `HttpClient.Timeout` or a brief 503 and keeps your test body's
+  exception: a revoke that fails before its response is read throws
+  `JsonLedgerApiException` with status `0` and the transport exception as its
+  `InnerException`. It does not keep both when the rights genuinely will not
+  come back: a second failure throws out of the `finally` and masks the body
+  exception exactly as `await using` would.
 
 - **`RevokeUserRightsAsync` is not the teardown tool.** It is the strict
   inverse of a grant: it throws unless the participant reports every
