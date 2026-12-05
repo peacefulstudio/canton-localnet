@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.5-1] - 2026-12-05
+
+### Changed
+
+- The vendored Splice moves from 0.10.4 to 0.10.5. The Canton inside moves from 3.7.5 to 3.7.6, a patch release, and that is the whole of the upstream change. The Daml SDK (3.5.2), the Splice DARs and the default protocol version (37) do not change, and upstream's `cluster/compose/localnet` tree is byte-identical between the two tags, so upstream brings no compose, env or conf change: only the image tag (`SPLICE_VERSION`) moves.
+  - Canton 3.7.6 fixes a critical bug in contract keys. Upstream describes it as a bug that can make an affected node unavailable, with no data loss or corruption possible, and as affecting any participant node that has a DAR uploaded containing templates with contract keys. A test suite that uploads a DAR with keyed templates to LocalNet is the case it protects; this repository's own stack uploads none.
+  - Canton 3.7.6 improves reliability during logical synchronizer upgrades: a participant whose binary is upgraded during the topology freeze of an upgrade now vets its changed admin packages after the upgrade, where the vetting used to fail during the freeze and prevent the connection to the synchronizer.
+  - Upstream documents no breaking change to the Ledger API, the Admin API and console, the protocol or the configuration in Canton 3.7.6, which supports protocol versions 36 and 37. Splice 0.10.5 adds no database migration, so a consumer needs no action beyond pulling the new images.
+
 ## [0.10.4-1] - 2026-12-02
 
 ### Changed
@@ -2104,7 +2113,8 @@ final was drafted but never pushed to nuget.org.
   SHA-pinned third-party action `dependabot/fetch-metadata`, added
   `set -euo pipefail` and fork-PR-token guards on write-API steps.
 
-[Unreleased]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.4-1...HEAD
+[Unreleased]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.5-1...HEAD
+[0.10.5-1]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.4-1...v0.10.5-1
 [0.10.4-1]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.3-1...v0.10.4-1
 [0.10.3-1]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.2-1...v0.10.3-1
 [0.10.2-1]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.1-2...v0.10.2-1
