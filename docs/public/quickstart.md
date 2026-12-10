@@ -3,7 +3,7 @@
 
 # Local quickstart
 
-Boot a complete Canton LocalNet (Splice 0.10.5) on your machine:
+Boot a complete Canton LocalNet (Splice 0.10.6) on your machine:
 
 ```bash
 make up           # docker compose up -d, OAuth2 mode by default
