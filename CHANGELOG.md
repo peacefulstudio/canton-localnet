@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.6-1] - 2026-12-10
+
+### Changed
+
+- The vendored Splice moves from 0.10.5 to 0.10.6. The Canton inside moves from 3.7.6 to 3.7.7. The Daml SDK (3.5.2), the Splice DARs and the default protocol version (37) do not change. Upstream's `cluster/compose/localnet` tree changes in one line: the `NGINX_VERSION` default in `compose/modules/localnet/compose.env` moves from `1.31.9-alpine-slim` to `1.31.10-alpine-slim`, pinned to upstream's digest, and the `nginx` and `nginx-keycloak` services follow it.
+  - Upstream's note on the nginx bump reads "Bump nginx to 1.31.10 to consume recent security fixes in OpenSSL 3.5.10. If you pin `NGINX_VERSION` yourself, update it to 1.31.10 or later." Recreate the `nginx` containers (`canton-localnet down`, then `up`) to pick the image up.
+  - Upstream describes Canton 3.7.7 as "a maintenance release that makes ML-DSA-65 signing generally available". The default allowed signing specs of a node (`<node>.crypto.signing.algorithms.allowed` and `<node>.crypto.signing.keys.allowed`) now include ML-DSA-65, and a new synchronizer created without explicit `required-signing-algorithm-specs` and `required-signing-key-specs` takes its required signing specs from these defaults. Upstream: "New synchronizers add ML-DSA-65 by default to the set of supported cryptographic schemes." The confs in this repository set no signing specs, so a LocalNet created on fresh volumes takes the new defaults.
+  - The Ledger API accepts `SIGNING_ALGORITHM_SPEC_ML_DSA_65` for external parties and interactive submission, and party JWTs can be signed with `ML-DSA-65` or `ES256K` keys.
+  - Upstream lists the Canton 3.7.7 breaking changes as: Ledger API no, Admin API and console no, protocol no, configuration yes (the signing-spec defaults above). Canton 3.7.7 supports protocol versions 36 and 37.
+
+### Fixed
+
+- `make up` and `make down` no longer print `The "TEST_MODE" variable is not set. Defaulting to a blank string.`: the `splice-onboarding` service defaults `TEST_MODE` to blank where it passes the variable through. A caller who sets `TEST_MODE` sees no change, and nothing in this repository reads it. The warning was reported in https://github.com/peacefulstudio/canton-dotnet-sdk/discussions/98#discussioncomment-19771728.
+
 ## [0.10.5-1] - 2026-12-05
 
 ### Changed
@@ -2113,7 +2127,8 @@ final was drafted but never pushed to nuget.org.
   SHA-pinned third-party action `dependabot/fetch-metadata`, added
   `set -euo pipefail` and fork-PR-token guards on write-API steps.
 
-[Unreleased]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.5-1...HEAD
+[Unreleased]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.6-1...HEAD
+[0.10.6-1]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.5-1...v0.10.6-1
 [0.10.5-1]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.4-1...v0.10.5-1
 [0.10.4-1]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.3-1...v0.10.4-1
 [0.10.3-1]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.2-1...v0.10.3-1
