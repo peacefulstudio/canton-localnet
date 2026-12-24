@@ -754,4 +754,131 @@ public class DarUploaderTests
         using var http = new HttpClient();
         Assert.Throws<ArgumentException>(() => new DarUploader(http, StaticTokenProvider("tok")));
     }
+
+    private static (DarUploader Uploader, HttpClient Http) UploaderOn(
+        Uri address,
+        Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> darUploadResponder)
+    {
+        var handler = new RecordingHandler(SynchronizerDiscoveryResponder.WithConnectedSynchronizers(darUploadResponder));
+        var http = new HttpClient(handler) { BaseAddress = address };
+        return (NoSleepUploader(http, StaticTokenProvider("tok")), http);
+    }
+
+    [Fact]
+    public async Task UploadAsync_sends_one_upload_at_a_time_across_uploaders_on_one_address()
+    {
+        var address = new Uri("http://localhost:21501/");
+        var inFlight = 0;
+        var maxInFlight = 0;
+        var uploads = 0;
+        Task<HttpResponseMessage> Respond(HttpRequestMessage request, CancellationToken ct) =>
+            Task.Run(async () =>
+            {
+                var current = Interlocked.Increment(ref inFlight);
+                InterlockedMax(ref maxInFlight, current);
+                Interlocked.Increment(ref uploads);
+                await Task.Delay(TimeSpan.FromMilliseconds(30), ct);
+                Interlocked.Decrement(ref inFlight);
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            }, ct);
+        var clients = Enumerable.Range(0, 8).Select(_ => UploaderOn(address, Respond)).ToList();
+
+        try
+        {
+            await Task.WhenAll(clients.Select(c => c.Uploader.UploadAsync(new byte[] { 1, 2, 3 }, "parallel.dar")));
+
+            Assert.Equal(8, uploads);
+            Assert.Equal(1, maxInFlight);
+        }
+        finally
+        {
+            clients.ForEach(c => c.Http.Dispose());
+        }
+    }
+
+    [Fact]
+    public async Task UploadAsync_overlaps_uploads_to_different_addresses()
+    {
+        var bothArrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var arrived = 0;
+        async Task<HttpResponseMessage> Respond(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (Interlocked.Increment(ref arrived) == 2)
+            {
+                bothArrived.SetResult();
+            }
+            await bothArrived.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+        var first = UploaderOn(new Uri("http://localhost:21502/"), Respond);
+        var second = UploaderOn(new Uri("http://localhost:21503/"), Respond);
+
+        try
+        {
+            await Task.WhenAll(
+                first.Uploader.UploadAsync(new byte[] { 1, 2, 3 }, "first.dar"),
+                second.Uploader.UploadAsync(new byte[] { 1, 2, 3 }, "second.dar"));
+
+            Assert.Equal(2, arrived);
+        }
+        finally
+        {
+            first.Http.Dispose();
+            second.Http.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task UploadAsync_cancelled_while_waiting_its_turn_releases_the_uploads_behind_it()
+    {
+        var address = new Uri("http://localhost:21504/");
+        var firstInFlight = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var uploads = 0;
+        async Task<HttpResponseMessage> Respond(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (Interlocked.Increment(ref uploads) == 1)
+            {
+                firstInFlight.SetResult();
+                await releaseFirst.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+        var holder = UploaderOn(address, Respond);
+        var cancelled = UploaderOn(address, Respond);
+        var survivor = UploaderOn(address, Respond);
+        using var cancellation = new CancellationTokenSource();
+
+        try
+        {
+            var holding = holder.Uploader.UploadAsync(new byte[] { 1, 2, 3 }, "holder.dar");
+            await firstInFlight.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var waiting = cancelled.Uploader.UploadAsync(new byte[] { 1, 2, 3 }, "cancelled.dar", cancellation.Token);
+            var behind = survivor.Uploader.UploadAsync(new byte[] { 1, 2, 3 }, "survivor.dar");
+            await Task.Delay(TimeSpan.FromMilliseconds(100));
+
+            await cancellation.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+            releaseFirst.SetResult();
+
+            await holding.WaitAsync(TimeSpan.FromSeconds(10));
+            await behind.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(2, uploads);
+        }
+        finally
+        {
+            holder.Http.Dispose();
+            cancelled.Http.Dispose();
+            survivor.Http.Dispose();
+        }
+    }
+
+    private static void InterlockedMax(ref int location, int candidate)
+    {
+        int observed;
+        while (candidate > (observed = Volatile.Read(ref location)))
+        {
+            Interlocked.CompareExchange(ref location, candidate, observed);
+        }
+    }
 }

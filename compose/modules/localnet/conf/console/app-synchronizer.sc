@@ -3,13 +3,20 @@
 
 import com.digitalasset.canton.topology.transaction.SynchronizerTrustCertificate.ParticipantTopologyFeatureFlag
 
+val appSynchronizerProtocolVersion =
+  sys.env
+    .get("CANTON_PROTOCOL_VERSION")
+    .filter(_.nonEmpty)
+    .fold[ProtocolVersion](ProtocolVersion.v37)(ProtocolVersion.tryCreate)
+
 val appSynchronizerId = bootstrap.synchronizer(
   synchronizerName = "app-synchronizer",
   sequencers = Seq(`app-sequencer`),
   mediators = Seq(`app-mediator`),
   synchronizerOwners = Seq(`app-sequencer`),
   synchronizerThreshold = 1,
-  staticSynchronizerParameters = StaticSynchronizerParameters.defaultsWithoutKMS(ProtocolVersion.latest),
+  staticSynchronizerParameters =
+    StaticSynchronizerParameters.defaultsWithoutKMS(appSynchronizerProtocolVersion),
 )
 
 `a-validator-1`.synchronizers.connect_local(`app-sequencer`, "app-synchronizer")
