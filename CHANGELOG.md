@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0-1] - 2026-12-19
+
+### Changed
+
+- The vendored Splice moves from 0.10.6 to 0.11.0. The Canton inside moves from 3.7.7 to 3.8.1. The default protocol version (37) does not change: `CANTON_PROTOCOL_VERSION` still overrides it, and the app synchronizer bootstrap now reads that variable too, where it used `ProtocolVersion.latest`.
+  - Upstream's `cluster/compose/localnet` tree changes in seven files. Canton now initializes each participant itself, where the confs used to set `generate-topology-transactions-and-keys = false` with `identity.type = manual`: each participant names its identifier with `init.identity.identifier.name`. The `sv-validator-1` participant keeps the identifier `sv-validator-1`, and the `a-validator-1` to `d-validator-1` participants take `participant`, as the Splice apps expect.
+  - The `sv-validator-1` and `a-validator-1` sequencers move from the reference driver to the BFT driver, listening on ports 5010 and 5020 inside the `canton` container, and their driver schema is now the sequencer's own schema (`sequencer`, `app-sequencer`). The 0.10.x volumes hold the old identities and schema, so start 0.11.0 on fresh volumes: run `make clean` (or `canton-localnet down --volumes`) before the first `make up`.
+  - Upstream's Daml model changes add the dedicated synchronizer registration, raise the minimum Canton Coin package versions and bound the length of identifiers.
+  - Upstream lists the Canton 3.8.0 breaking changes as: Ledger API yes, Admin API and console yes, protocol yes ("Synchronizers on protocol version 37 are not affected"), configuration yes. For Canton 3.8.1 it lists: Ledger API yes, Admin API and console no, protocol no, configuration yes. Canton 3.8.1 supports protocol versions 36, 37 and 38. The Ledger API changes upstream states:
+    - `SYNC_SERVICE_BECAME_PASSIVE` is no longer reported, and `SUBMISSION_DURING_SHUTDOWN` uses the status code `UNAVAILABLE` instead of `ABORTED`. Upstream: "Clients that retry on `ABORTED` must also retry on `UNAVAILABLE`."
+    - "The JSON Ledger API redacts error details in the same way as the gRPC Ledger API."
+    - The participant bounds the size of the fields of Ledger API requests, including the size of bytes fields such as the `dar_file` of an upload. A request over a limit is rejected with `FIELD_CARDINALITY_LIMIT_EXCEEDED` or `FIELD_SIZE_LIMIT_EXCEEDED`, and all limits stay bounded by the gRPC maximum inbound message size (`max-inbound-message-size`, default 10 MiB). Upstream lists this under new features, not under its breaking changes.
+    - `SubmitAndWait*` and `ExecuteAndWait*` track a command for at most `max-tracking-timeout` (default 5 minutes), even if the request sets a longer gRPC deadline. Upstream: this affects only applications that set a gRPC deadline longer than 5 minutes, and the outcome of such a command is read from the completion stream.
+  - Upstream's configuration change in Canton 3.8.1: "The default signing scheme for new keys is EC-P384 with EC-DSA-SHA384, for both the JCE and the KMS crypto provider." It applies to keys a node generates afterwards and leaves existing keys unaffected. The confs in this repository set no signing defaults, so a LocalNet on fresh volumes generates its keys with the new default.
+  - Upstream's Canton 3.8.0 also rejects "scope-only" JWTs (a `scope` claim and no audience) by default. This does not affect LocalNet: every `app-auth.conf` sets `target-audience`.
+
+### Fixed
+
+- Fix `DarUploader` freezing a participant's JSON Ledger API when several tests upload a DAR at the same moment. Canton 3.7.7 reads the upload body on the JSON API's shared threads, so 8 overlapping `POST /v2/dars` requests blocked every thread and all failed with `500 LEDGER_API_INTERNAL_ERROR: Timeout on waiting for new data` after about 5 s. `DarUploader` now sends one upload at a time to each JSON API address, shared by every `DarUploader` and fixture in the process. Canton 3.8.1, which this release ships, reads the upload body without that blocking call, so the rule protects fixtures pointed at a participant still on Canton 3.7.7. Uploads to different addresses still run in parallel, and a cancelled upload waiting for its turn lets the others go ahead. Nothing changes in the public API.
+
 ## [0.10.6-1] - 2026-12-10
 
 ### Changed
@@ -2127,7 +2147,8 @@ final was drafted but never pushed to nuget.org.
   SHA-pinned third-party action `dependabot/fetch-metadata`, added
   `set -euo pipefail` and fork-PR-token guards on write-API steps.
 
-[Unreleased]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.6-1...HEAD
+[Unreleased]: https://github.com/peacefulstudio/canton-localnet/compare/v0.11.0-1...HEAD
+[0.11.0-1]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.6-1...v0.11.0-1
 [0.10.6-1]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.5-1...v0.10.6-1
 [0.10.5-1]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.4-1...v0.10.5-1
 [0.10.4-1]: https://github.com/peacefulstudio/canton-localnet/compare/v0.10.3-1...v0.10.4-1

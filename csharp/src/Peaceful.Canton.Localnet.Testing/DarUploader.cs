@@ -225,22 +225,15 @@ public sealed partial class DarUploader
     {
         for (var attempt = 1; ; attempt++)
         {
-            var token = await _tokenProvider.GetAccessTokenAsync(cancellationToken).ConfigureAwait(false);
-            using var request = new HttpRequestMessage(HttpMethod.Post, requestUri);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            request.Content = new ByteArrayContent(darBytes);
-            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-
-            using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-            var body = await BoundedBody.ReadAsync(response, $"POST {requestUri} for {sourceLabel}", _httpClient.Timeout, cancellationToken).ConfigureAwait(false);
-            if (response.IsSuccessStatusCode)
+            var response = await SendOnceAsync(darBytes, sourceLabel, requestUri, cancellationToken).ConfigureAwait(false);
+            if (response.IsSuccess)
             {
-                return new UploadResponse(response.StatusCode, response.ReasonPhrase, body);
+                return response;
             }
 
-            if (!TransientHttpStatus.IsTransient(response.StatusCode, body) || attempt >= _retryOptions.MaxAttempts)
+            if (!TransientHttpStatus.IsTransient(response.StatusCode, response.Body) || attempt >= _retryOptions.MaxAttempts)
             {
-                return new UploadResponse(response.StatusCode, response.ReasonPhrase, body);
+                return response;
             }
 
             var delay = _retryOptions.DelayForAttempt(attempt);
@@ -250,6 +243,24 @@ public sealed partial class DarUploader
 
             await _retryOptions.Delay(delay, cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    private async Task<UploadResponse> SendOnceAsync(
+        byte[] darBytes,
+        string sourceLabel,
+        string requestUri,
+        CancellationToken cancellationToken)
+    {
+        using var turn = await JsonApiUploadGate.EnterAsync(_httpClient.BaseAddress!, cancellationToken).ConfigureAwait(false);
+        var token = await _tokenProvider.GetAccessTokenAsync(cancellationToken).ConfigureAwait(false);
+        using var request = new HttpRequestMessage(HttpMethod.Post, requestUri);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Content = new ByteArrayContent(darBytes);
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+
+        using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        var body = await BoundedBody.ReadAsync(response, $"POST {requestUri} for {sourceLabel}", _httpClient.Timeout, cancellationToken).ConfigureAwait(false);
+        return new UploadResponse(response.StatusCode, response.ReasonPhrase, body);
     }
 
     private sealed record UploadResponse(HttpStatusCode StatusCode, string? ReasonPhrase, string Body)

@@ -1,5 +1,30 @@
 # Migration guide
 
+## v0.10.6-1 → v0.11.0-1: Splice 0.11.0 on Canton 3.8.1, fresh volumes
+
+Splice 0.11.0 keeps protocol version 37 and moves the Canton inside to 3.8.1. The participants now initialize
+themselves and the `sv-validator-1` and `a-validator-1` sequencers use the BFT driver with their own schemas,
+so the volumes of an earlier release hold identities and schemas this release does not use.
+
+**Start this release on fresh volumes:**
+
+```bash
+canton-localnet down --volumes
+canton-localnet up
+```
+
+`make clean` followed by `make up` does the same. Ports, slots, env-var names and auth are unchanged.
+
+**Ledger API changes from Canton 3.8.0 and 3.8.1.** Upstream lists the 3.8.0 breaking changes as: Ledger API yes, Admin API and console yes, protocol yes ("Synchronizers on protocol version 37 are not affected"), configuration yes; for 3.8.1: Ledger API yes, Admin API and console no, protocol no, configuration yes. For a Ledger API client, upstream states:
+
+- `SYNC_SERVICE_BECAME_PASSIVE` is no longer reported, and `SUBMISSION_DURING_SHUTDOWN` uses the status code `UNAVAILABLE` instead of `ABORTED`. A client that retries on `ABORTED` must also retry on `UNAVAILABLE`.
+- The JSON Ledger API redacts error details in the same way as the gRPC Ledger API.
+- Ledger API requests have size limits, including on bytes fields such as the `dar_file` of an upload. A request over a limit is rejected with `FIELD_CARDINALITY_LIMIT_EXCEEDED` or `FIELD_SIZE_LIMIT_EXCEEDED`.
+- `SubmitAndWait*` and `ExecuteAndWait*` track a command for at most `max-tracking-timeout` (default 5 minutes), even if the request sets a longer gRPC deadline. Read the outcome of such a command from the completion stream.
+- The default signing scheme for new keys is EC-P384 with EC-DSA-SHA384. The confs in this repository set no signing defaults, so a LocalNet on fresh volumes uses it.
+
+Upstream also rejects "scope-only" JWTs by default. LocalNet is not affected, because every `app-auth.conf` sets `target-audience`.
+
 ## v0.10.3-1 → v0.10.4-1: Splice 0.10.4, one-way Scan migration, removed Scan endpoints
 
 Splice 0.10.4 keeps protocol version 37 and the Daml SDK (3.5.2), and the compose stack changes by its
